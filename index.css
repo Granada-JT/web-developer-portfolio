@@ -103,12 +103,15 @@ main { position: relative; z-index: 1; }
    position, size, --k and --f (cursor tint) are driven by animations.js. */
 .theme { position: fixed; left: 0; top: 0; z-index: 70; width: 2.6rem; height: 2.6rem; margin: -1.3rem 0 0 -1.3rem; opacity: 0; border-radius: 50%; background: none;
   color: color-mix(in srgb, var(--red) calc(var(--f, 0) * 100%), var(--fg));                      /* same cursor tint as the letters */
-  transition: opacity .4s, color .3s; }
+  visibility: hidden; transition: opacity .4s, color .3s, visibility 0s .3s; }
 .theme::before { content: ""; position: absolute; inset: -.5rem; border-radius: 50%; }          /* invisible padding: tap target stays >= 44px */
 .theme.ready { opacity: 1; }
+.theme.flipped { visibility: visible; transition-delay: 0s; }
 .theme:hover { color: var(--red); }
-.glyph { position: absolute; inset: 0; scale: calc(.45 + var(--k, 0) * .55); }
-.theme.at-hero .glyph { animation: glowfx 7s ease-in-out infinite; animation-delay: 2.72s; }    /* same red wave as the letters (it is letter #2) */
+.glyph { position: absolute; inset: 0; scale: calc(.45 + var(--k, 0) * .55);
+  transform: perspective(600px) rotateY(90deg) scale(1.5); opacity: 0; transition: transform .2s ease-in, opacity 0s .2s; }       /* letter phase: edge-on, enlarged, invisible */
+.theme.flipped .glyph { transform: perspective(600px) rotateY(0deg) scale(1); opacity: 1; transition: transform .65s cubic-bezier(.34, 1.56, .64, 1) .18s, opacity 0s .18s; }   /* the flip: unfolds right after the letter has turned away */
+.theme.at-hero.flipped .glyph { animation: glowfx 7s ease-in-out infinite; animation-delay: 1.2s; }    /* red wave, starting once the icon has flipped in */
 @keyframes glowfx { 0%, 14%, 100% { filter: drop-shadow(0 0 0 rgb(255 63 74 / 0)); } 7% { filter: drop-shadow(0 0 .3em rgb(255 63 74 / .95)) drop-shadow(0 0 .08em rgb(255 63 74 / .9)); } }
 .sun, .moon { position: absolute; inset: 0; transition: opacity .35s, scale .5s var(--ease), rotate .6s var(--ease); }
 .sun-body { position: absolute; inset: 0; border-radius: 50%; border: calc(4.4px + var(--k, 0) * 2.6px) solid currentColor; }   /* the sun's ring = the letter */
@@ -117,7 +120,13 @@ main { position: relative; z-index: 1; }
 :root[data-theme="light"] .sun { opacity: 0; scale: .3; rotate: 90deg; }
 :root[data-theme="light"] .moon { opacity: 1; scale: 1; rotate: 0deg; }
 html:not(.js) .theme { display: none; }
-.ch.is-toggle { visibility: hidden; padding-inline: .15em; }                                    /* the real "o" keeps its space, plus room for the sun's rays */
+.ch.is-toggle { padding-inline: 0; scale: 1 1; transition: opacity .3s, scale .2s ease-out, padding-inline .3s var(--ease); }   /* the real "o": exactly the spacing of the other letters */
+.ch.is-toggle.on { transition-delay: calc(var(--i) * 45ms), 0s, 0s; }
+.name.force-wrap .w:first-child { display: table; margin-inline: auto; }          /* keeps "Jomar" / "Granada" on two lines in BOTH states (see fitNameWrap) */
+.ch.is-toggle.pop { scale: 1.45 1.45; }                                                                   /* 1) the letter swells */
+/* 2) it turns edge-on while its slot widens (the sun's rays need more room, so the whole word breathes out),
+   3) the sun/moon unfolds in the same spot from a larger size down to normal (.theme.flipped .glyph) */
+.ch.is-toggle.flipped { padding-inline: .15em; scale: 0 1.45; visibility: hidden; transition: scale .18s ease-in, padding-inline .6s var(--ease) .1s, visibility 0s linear .18s; }
 .burger { order: 3; display: none; position: relative; z-index: 2; width: 2.75rem; height: 2.75rem; margin-right: -.5rem; }
 .burger span { position: absolute; left: .65rem; right: .65rem; height: 2px; border-radius: 2px; background: var(--red); transition: top .4s var(--ease), transform .4s var(--ease); }
 .burger span:nth-child(1) { top: 1.05rem; }
@@ -192,7 +201,7 @@ html:not(.js) .theme { display: none; }
 .ch.on { opacity: 1; transition-delay: calc(var(--i) * 45ms); }
 .ch.scr { text-align: center; }
 /* While widths are measured, letters must be un-scattered and un-rotated, otherwise their bounding boxes are inflated and the layout stretches. */
-.hero.measuring .ch { animation: none !important; translate: none !important; rotate: none !important; transform: none !important; }
+.hero.measuring .ch { animation: none !important; translate: none !important; rotate: none !important; transform: none !important; scale: none !important; transition: none !important; }
 .name .ch { color: color-mix(in srgb, var(--red) calc(var(--f, 0) * 100%), var(--fg)); }
 .name .ch.on { animation: glow 7s ease-in-out infinite; animation-delay: calc(2.6s + var(--i) * .11s); }
 @media (pointer: coarse) { .name .ch.on { animation-name: pulse; } }   /* phones: colour pulse instead of a blurred shadow */
@@ -442,7 +451,7 @@ dialog::backdrop { background: rgb(0 0 0 / .6); }
   .hero-stack .bx, .hero-stack img { animation: none; }
   .name .ch.on { animation-iteration-count: 3; }
   .hero.sd .name .ch.on { animation-name: pulse, scatter; animation-iteration-count: 3, 1; }
-  .theme.at-hero .glyph { animation: glowpulse 7s ease-in-out 3; animation-delay: 2.72s; }
+  .theme.at-hero.flipped .glyph { animation: glowpulse 7s ease-in-out 3; animation-delay: 1.2s; }
 }
 
 /* ---------- respect reduced-motion: everything still works, nothing moves ---------- */
