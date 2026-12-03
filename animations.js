@@ -75,6 +75,7 @@
 
   function measure() {
     S.vw = innerWidth; S.vh = innerHeight;
+    fitNameWrap();
     S.docH = Math.max(1, root.scrollHeight - S.vh);
     const cols = new Map();
     for (const it of items) {
@@ -178,13 +179,32 @@
         else { c.textContent = CHARSET[(Math.random() * CHARSET.length) | 0]; alive++; }
       }
       measureTheme();                                                  // cheap (13 letters): keeps the toggle on its letter even if fonts or layout change mid-scramble
-      if (!alive) { clearInterval(scrTimer); measureLetters(); }
+      if (!alive) { clearInterval(scrTimer); fitNameWrap(); measureLetters(); }
     }, 50);
   }
 
   function resetScramble() {
     clearInterval(scrTimer);
     nameCh.concat(roleCh).forEach((c) => { c.textContent = c.dataset.c; c.style.width = ''; c.classList.remove('on', 'scr'); });
+  }
+
+  /* The "o" slot is wider once it has flipped into the sun/moon. If the name only just fits on one line, the wider word would wrap and the whole landing would
+     jump at the flip. Compare the name's height with the slot narrow vs wide; when they differ, keep the two words on separate lines in BOTH states. */
+  let wrapKey = '';
+  function fitNameWrap() {
+    const n = $('#full-name');
+    if (!TS.o || !n || nameCh.some((c) => c.style.width)) return;               // not while letter widths are frozen for the scramble
+    const key = innerWidth + 'x' + innerHeight + '|' + getComputedStyle(n).fontSize + '|' + (document.fonts ? document.fonts.status : '');   // (font status: re-probe once the web font arrives)
+    if (key === wrapKey) return;                                               // nothing that affects wrapping has changed since the last probe
+    wrapKey = key;
+    n.classList.remove('force-wrap');
+    TS.o.style.transition = 'none';                                            // only this one slot is probed (no hero-wide class: that would restart every letter animation)
+    const keep = TS.o.style.paddingInline;
+    TS.o.style.paddingInline = '0'; const narrow = n.offsetHeight;
+    TS.o.style.paddingInline = '.15em'; const wide = n.offsetHeight;
+    TS.o.style.paddingInline = keep; void n.offsetHeight;                       // settle the real value while its transition is still off (no visible wobble)
+    TS.o.style.transition = '';
+    if (narrow !== wide) n.classList.add('force-wrap');
   }
 
   function measureLetters() {
@@ -210,8 +230,7 @@
       L.f += (f - L.f) * 0.16; L.x += (tx - L.x) * 0.16; L.y += (ty - L.y) * 0.16;
       if (L.t) {                                                         // the toggle is a letter too: same push, scale and red tint, applied to the button
         const rest = L.f < 0.002 && f === 0;
-        TS.rx = rest ? 0 : L.x; TS.ry = rest ? 0 : L.y; TS.rf = rest ? 0 : L.f;
-        continue;
+        TS.rx = rest ? 0 : L.x; TS.ry = rest ? 0 : L.y; TS.rf = rest ? 0 : L.f;       // (no `continue`: the real letter reacts too, while it is still a letter)
       }
       if (L.f < 0.002 && f === 0) {
         if (L.on) { L.on = false; const st = L.el.style; st.removeProperty('--f'); st.removeProperty('--tx'); st.removeProperty('--ty'); st.removeProperty('--sc'); }
@@ -234,13 +253,14 @@
     scrollCSS = motion && !!(window.CSS && CSS.supports && CSS.supports('animation-timeline: scroll()'));
     hero.classList.toggle('sd', scrollCSS);                                       // scatter + fade run on the compositor
     measure();
+    let first = true;                                                                 // the very first callback must run even if the page loads below the hero
     new IntersectionObserver(([e]) => {
       const on = e.isIntersecting;
-      if (on === heroOn) return;
-      heroOn = on;
+      if (on === heroOn && !first) return;
+      first = false; heroOn = on;
       nav.classList.toggle('off', on); rail.classList.toggle('off', on);       // nav + scroll rail appear once you leave the hero
-      if (on) { setMenu(false); hero.classList.add('in'); startScramble(); }
-      else { hero.classList.remove('in'); resetScramble(); }
+      if (on) { setMenu(false); hero.classList.add('in'); if (motion) setFlip(false); startScramble(); armFlip(); }   // landing (re)entered: back to the letter "o", replay the intro
+      else { hero.classList.remove('in'); resetScramble(); clearTimeout(TS.flipTimer); setFlip(true); }                // landing left: the toggle is the sun/moon
     }, { rootMargin: '-20px' }).observe(hero);
   }
 
@@ -620,7 +640,7 @@
   /* ------------------------------------------------------------------ *
    * Theme: dark (default) / light, saved, with a circular reveal from the button
    * ------------------------------------------------------------------ */
-  const TS = { ready: false, o: null, hx: 0, hy: 0, d: 40, base: 41.6, nx: 0, ny: 0, heroH: 1, last: '', atHero: null, rx: 0, ry: 0, rf: 0 };
+  const TS = { ready: false, o: null, hx: 0, hy: 0, d: 40, base: 41.6, nx: 0, ny: 0, heroH: 1, last: '', atHero: null, rx: 0, ry: 0, rf: 0, flipped: false, flipTimer: 0, popTimer: 0 };
   const themeBtn = $('#theme');
   const mctx = document.createElement('canvas').getContext('2d');
 
@@ -664,6 +684,45 @@
     }
     const at = e0 < 0.05;
     if (at !== TS.atHero) { TS.atHero = at; themeBtn.classList.toggle('at-hero', at); }
+  }
+
+  /* The toggle starts as the real letter "o" and flips into the sun/moon once the intro (name decode + tech icons) is done. */
+  function setFlip(on) {
+    if (TS.flipped === on) return;
+    TS.flipped = on;
+    clearTimeout(TS.popTimer);
+    const L = TS.o;
+    if (!on) {                                                                      // back to the letter (landing re-entered): spacing closes up again
+      themeBtn.classList.remove('flipped');
+      if (L) L.classList.remove('pop', 'flipped');
+      trackLayout(900); return;
+    }
+    if (!motion) { themeBtn.classList.add('flipped'); if (L) L.classList.add('flipped'); trackLayout(100); return; }
+    if (L) L.classList.add('pop');                                                  // 1) the letter swells…
+    TS.popTimer = setTimeout(() => {                                                // 2) …turns edge-on as its slot widens, 3) the icon unfolds from big down to normal
+      themeBtn.classList.add('flipped'); if (L) L.classList.add('flipped');
+    }, 200);
+    trackLayout(1500);
+  }
+
+  /* While the "o" slot widens or closes, the letters move. Re-measure every frame for a moment so the toggle (and the cursor reaction) follow the slot exactly. */
+  let trackUntil = 0, tracking = false;
+  function trackLayout(ms) {
+    trackUntil = performance.now() + ms;
+    if (tracking) return;
+    tracking = true;
+    (function step() {
+      measureTheme(); measureLetters();
+      if (performance.now() < trackUntil) requestAnimationFrame(step); else tracking = false;
+    })();
+  }
+  function armFlip() {
+    clearTimeout(TS.flipTimer);
+    if (!motion) { setFlip(true); return; }                                        // reduced motion: no letter phase, no flip
+    const lastLetter = Math.max(0, ...nameCh.concat(roleCh).map((c) => c._n));
+    const scrambleDone = 100 + lastLetter * 60;                                    // same schedule as startScramble()
+    const iconsDone = 2000 + Math.max(0, $$('#icons li').length - 1) * 450 + 800;  // same schedule as the CSS: first icon after 2s, +0.45s each, 0.8s fade
+    TS.flipTimer = setTimeout(() => setFlip(true), Math.max(scrambleDone, iconsDone) + 250);
   }
 
   function initTheme() {
